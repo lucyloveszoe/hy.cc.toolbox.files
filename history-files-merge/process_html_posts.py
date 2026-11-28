@@ -32,6 +32,13 @@ ROUTED: dict = {}  # source image path -> destination path
 UNRESOLVED: list = []  # image refs (jpg/png/bmp) whose file was not found, per page
 
 
+def _ancestors(n: Node):
+    p = n.parent
+    while p is not None:
+        yield p
+        p = p.parent
+
+
 def text_of(n: Node) -> str:
     return "".join(c if isinstance(c, str) else text_of(c) for c in n.children)
 
@@ -675,6 +682,55 @@ def get_posts(root: Node, page: Path):
         txt = tidy(render(body, page, imgs))
         if txt or imgs:
             return [{"author": "", "text": txt, "imgs": imgs}]
+    # (ao) tiexue 2012+ thread pages: the post is <div id=post_Content class=con> (one per saved page)
+    # (ap) 成都吃喝玩乐网 boards: one <div class=postie> per post
+    # (aq) 静花家族 boards (sbbs*): one <div class=sbbscontentall> per post (text + div.sbbspic pictures)
+    # (as) 凯迪社区 club threads: primary = div.posts-cont, replies = div.replycont-text (in page order)
+    # (at) 万维读者网 news: div#newsContent
+    # (av) 小海棠 article pages: table#articlet > td.content
+    for t in root.walk():
+        if t.tag == "div" and (t.attrs.get("id") in ("post_Content", "newsContent")
+                               or {"postie", "sbbscontentall", "posts-cont", "replycont-text"} & set(t.cls())) \
+                or (t.tag == "td" and "content" in t.cls() and t.parent is not None
+                    and any(a.attrs.get("id") == "articlet" for a in _ancestors(t))):
+            imgs = []
+            txt = tidy(render(t, page, imgs))
+            if txt or imgs:
+                posts.append({"author": "", "text": txt, "imgs": imgs})
+    if posts:
+        return posts
+    # (ar) creaders-style bbs article pages (td.main cells: source line, article, recommendations, replies form):
+    #      the article is the td.main holding the most local pictures (>= 1)
+    cands = [t for t in root.walk() if t.tag == "td" and "main" in t.cls()
+             and not any(x.tag == "td" and "main" in x.cls() for x in t.walk())]
+    if cands:
+        def nloc(t):
+            return sum(1 for i in t.walk() if i.tag == "img" and find_img(page, i))
+        t = max(cands, key=nloc)
+        if nloc(t):
+            imgs = []
+            txt = tidy(render(t, page, imgs))
+            src = next((c for c in cands if re.match(r"\s*来源:", text_of(c))), None)
+            author = ""
+            if src is not None:
+                m = re.match(r"\s*来源:\s*(.+?)\s+于\s", text_of(src))
+                author = m.group(1) if m else ""
+            return [{"author": author, "text": txt, "imgs": imgs}]
+    # (au) Sina photo galleries (高清图集_新浪网): the slides are the <img oncontextmenu> pictures (often not saved)
+    #      plus the large current slide (width >= 600); caption = alt; unsaved slides -> [image missing]
+    if any(t.tag == "img" and "oncontextmenu" in t.attrs for t in root.walk()):
+        body, seen = Node("div"), set()
+        for t in root.walk():
+            w = t.attrs.get("width", "")
+            if t.tag == "img" and ("oncontextmenu" in t.attrs or (w.isdigit() and int(w) >= 600)):
+                if t.attrs.get("src") in seen:
+                    continue
+                seen.add(t.attrs.get("src"))
+                body.children += [t.attrs.get("alt", "").strip(), t, Node("br")]
+        imgs = []
+        txt = tidy(render(body, page, imgs))
+        if imgs:
+            return [{"author": "", "text": txt, "imgs": imgs}]
     # (af) plain article pages with no forum markup (e.g. 医院性游记.HTM): the whole <body> is one post, but only
     #      when it holds >= 1500 CJK characters (stubs, error pages and Q&A snippets stay unsupported)
     body = next((t for t in root.walk() if t.tag == "body"), None)
@@ -682,6 +738,9 @@ def get_posts(root: Node, page: Path):
         imgs = []
         txt = tidy(render(body, page, imgs))
         if len(re.findall(r"[㐀-鿿]", txt)) >= 1500:
+            return [{"author": "", "text": txt, "imgs": imgs}]
+        # (aw) last resort: no forum markup but >= 10 saved local photos (venue pages such as 【成都夜生活】官方网站)
+        if len(imgs) >= 10 and not re.search(r"[_.]files$", page.parent.name, re.I):
             return [{"author": "", "text": txt, "imgs": imgs}]
     # (b) photo-album pages: the photos sit in <div class="phototable212"> blocks
     imgs, parts = [], []

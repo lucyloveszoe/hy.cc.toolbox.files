@@ -34,6 +34,10 @@ FOOTERS = [re.compile(p) for p in (
     r'\s*-\s*『试发新贴处』\s*-\s*上海金屋藏娇\s*上海最好的交友论坛$',
     r'\s*-\s*【[^】]{2,6}】\s*-\s*上海龙凤\s+上海楼凤\s+上海桑拿$',
     r'\s*-\s*Powered by Discuz!$',
+    # 2026-11-28 (data/gd-sn): forum names only; the board before them stays (it names the city:
+    # `广州发廊 广州站街`, `深圳发廊 深圳站街`, `广州老资料汇总`, `成都砂舞`); `砂舞之` = name cut at 255 bytes
+    r'\s*-\s*(?:59136\s*)?我就要桑拿$',
+    r'\s*-\s*砂舞之家?$',
 )]
 HEADS = [re.compile(p) for p in (     # board heads, peeled like the footers (2026-11-28: 春风楼)
     r'^【[\s\u3000]*】\s*',          # empty bracket head (爱上海/寻凤阁 sticky-post marker)

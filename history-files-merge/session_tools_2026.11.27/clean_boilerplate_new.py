@@ -76,8 +76,9 @@ def cut_index(body, c):
     return ''.join(out)
 
 
-HOT_HTML = re.compile(r'楼主热贴(?:(?!<img|</section>).){0,800}?(?=</section>)', re.S | re.I)   # Discuz 7 sidebar list
-HOT_TXT = re.compile(r'\n楼主热贴\n(?:[^\n]{0,60}\n){0,20}[^\n]{0,60}\Z')                          # (游客同盟 2026-11-28)
+HOT_HTML = re.compile(r'楼主热贴(?:(?!<img|</section>).){0,800}?(?=</section>)'
+                      r'|本版热门(?:(?!<img|</section>).){0,12000}?(?=</section>)', re.S | re.I)   # Discuz 7 sidebar list; tiexue (2026-11-28 Society)
+HOT_TXT = re.compile(r'\n楼主热贴\n(?:[^\n]{0,60}\n){0,20}[^\n]{0,60}\Z|\n本版热门\n(?:[^\n]{0,60}\n){0,80}[^\n]{0,60}\Z')                          # (游客同盟 2026-11-28)
 INDEX_TXT = re.compile(r'\n(?:希望得到大家的紅心[^\n]*|貼圖\n\d{2}-\d{2}-\d{4})\n.*\Z', re.S)
 MAICHUN = re.compile(r'(?:\?u>[^\s?]{0,12}\?)?font style="font-size:0px[^"]*">bbs\.maichun\.org[!-~]*')
 
