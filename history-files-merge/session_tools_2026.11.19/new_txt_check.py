@@ -7,10 +7,10 @@ exec(src.split("tot=collections.Counter(); items=[]")[0])
 SP=(SCRATCH+'/27c525a3-50a2-42f8-9d1b-8af4703d9010/scratchpad')
 # existing library
 lib={}
-for tp in glob.glob(T+'/topics/mc_*.txt'):
+for tp in glob.glob(T+'/locations/*.txt')+glob.glob(T+'/series/*.txt'):   # mc txt library since 2026-11-28 (was topics/mc_*.txt)
     L=open(tp,encoding='utf-8').read().split('\n')
     for r in csv.DictReader(open(tp[:-4]+'.manifest.csv',encoding='utf-8-sig')):
-        lib[r['file']]='\n'.join(L[int(r['start_line'])-1:int(r['end_line'])])
+        lib[r.get('file') or r.get('title')]='\n'.join(L[int(r['start_line'])-1:int(r['end_line'])])
 libh={hashlib.md5(norm(v).lower().encode()).hexdigest():k for k,v in lib.items()}
 def grams(s,n=8): s=norm(s); return {s[i:i+n] for i in range(0,max(1,len(s)-n+1))}
 news=[]

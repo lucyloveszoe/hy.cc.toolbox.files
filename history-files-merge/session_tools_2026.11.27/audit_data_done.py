@@ -196,6 +196,9 @@ def audit_images_only():
     for label, folder, man in pairs:
         if not os.path.isdir(folder):
             continue
+        if not os.path.exists(man):   # finished sets carry no CSVs since the 2026-11-28 re-layout (PROCESSING_LOGIC 8.4)
+            print(f'INFO {label}: no manifest (finished-set layout), not checked')
+            continue
         files = sorted(os.path.relpath(os.path.join(d, f), folder) for d, _, fs in os.walk(folder) for f in fs if f != '.DS_Store')
         rows = list(csv.DictReader(open(man, encoding='utf-8-sig')))
         byname = {r['file']: r for r in rows}
@@ -257,7 +260,7 @@ def check_manifest(txt, man):
     prev = 0
     for i, r in enumerate(rows, 1):
         s, e, c = int(r['start_line']), int(r['end_line']), int(r['chars'])
-        if int(r['no']) != i:
+        if int(r.get('no') or r.get('part')) != i:   # locations: no, series: part
             errs.append('no')
         if i == 1 and s != 1:
             errs.append('first')
@@ -278,10 +281,11 @@ def check_manifest(txt, man):
 def audit_txt():
     print('=== txt')
     pairs = []
-    T = os.path.join(MC, 'txt', 'topics')
-    for f in sorted(os.listdir(T)):
-        if f.endswith('.txt'):
-            pairs.append((f'mc topics/{f}', os.path.join(T, f), os.path.join(T, f[:-4] + '.manifest.csv')))
+    for g in ('locations', 'series', 'category'):     # mc txt library since 2026-11-28 (txt/topics routed into it)
+        T = os.path.join(MC, 'txt', g)
+        for f in sorted(os.listdir(T)) if os.path.isdir(T) else []:
+            if f.endswith('.txt'):
+                pairs.append((f'mc {g}/{f}', os.path.join(T, f), os.path.join(T, f[:-4] + '.manifest.csv')))
     for label, d in (('141', '141_2026.11.25'), ('FDZone', 'FDZone_2026.11.27'), ('hk9394', 'hk9394_2026.11.27'),
                      ('gochina', 'gochina_2026.11.19')):
         p = os.path.join(DD, d, 'txt_merged.txt')

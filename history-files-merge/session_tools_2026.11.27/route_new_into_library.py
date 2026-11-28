@@ -9,8 +9,12 @@ MC = DD/mc_2026.11.19.
 html: copied to <target>/reports/<name> (clash, NFC/lower/no-space -> '<stem> (<root>).html'); images copied into
   <target>/images/<target name>/ (same name + same bytes reused, other bytes -> '<root>__<name>'); <img src> rewritten
   relative (html.escape, never percent-encoded).
-txt: appended to MC/txt/topics/mc_<topic>.txt (old.rstrip('\\n') + '\\n\\n' + story + '\\n'), manifest row
-  (no, '<root>／<file>', start, end, chars) and routing_report row (no, file, topic, basis, top_scores).
+txt (library layout since 2026-11-28): a series topic (a file in MC/txt/series, or one of SERIES_TOPICS) is appended to
+  MC/txt/series/<topic>.txt with a series manifest row (part, title, '<root>／<file>', '', '', start, end, chars);
+  any other topic (a region, 待定义) to MC/txt/locations/<topic>.txt with (no, <file>, start, end, chars); a leading
+  'mc_' in the topic is ignored. Append = old.rstrip('\\n') + '\\n\\n' + story + '\\n'; a missing file is created with
+  the right manifest header. Every story also gets a MC/txt/routing_report.csv row (no, '<root>／<file>', topic, basis,
+  top_scores).
 CSV rows (summary + images manifest of each source root) move to the target root's CSVs: 'page' / 'source_file'
   get the zip folder in front ('<root>/…'); 'output' is re-resolved and written relative to the target CSV; rows are
   padded to the target header (note column). A summary row goes with the page (or txt story) its output names;
@@ -33,7 +37,25 @@ from hfm_config import DD, DL  # noqa: E402
 
 MC = os.path.join(DD, 'mc_2026.11.19')
 HT = os.path.join(MC, 'html')
-TOP = os.path.join(MC, 'txt', 'topics')
+TXT = os.path.join(MC, 'txt')
+SERIES_TOPICS = {'大盗贼', '十里洋场', '十里洋场杯', '十里洋场杯决赛', '学生妹', '母女', 'Redarmy', '刺桐花落', '松兰山海',
+                 '上海狼在俄罗斯', '王牌写手', '沧桑的情人'}
+LOC_HEADER = ['no', 'file', 'start_line', 'end_line', 'chars']
+SERIES_HEADER = ['part', 'title', 'source_file', 'source_start_line', 'source_end_line', 'start_line', 'end_line', 'chars']
+
+
+def txt_topic(topic):
+    return topic[3:] if topic.startswith('mc_') else topic
+
+
+def is_series(topic):
+    t = txt_topic(topic)
+    return t in SERIES_TOPICS or os.path.exists(os.path.join(TXT, 'series', t + '.txt'))
+
+
+def txt_file(topic):
+    t = txt_topic(topic)
+    return os.path.join(TXT, 'series' if is_series(t) else 'locations', t + '.txt')
 IMG_SRC = re.compile(r'(<img[^>]*?\ssrc=")([^"]+)(")', re.I)
 UNROUTED = os.environ.get('HFM_UNROUTED', 'merges/FDZone_内地')   # root for rows with no output (unsupported pages)
 
@@ -126,7 +148,6 @@ def main():
     for p, (topic, target, basis, top, root) in txt_assign.items():
         text = open(p, encoding='utf-8').read().strip('\n')
         txt_plan.setdefault(topic, []).append((root, os.path.basename(p), text, basis, top))
-    txt_file = lambda topic: os.path.join(TOP, f'mc_{topic}.txt')
 
     # ---------- plan CSV rows
     add_summary, add_manifest = {}, {}       # target -> rows (as dicts)
@@ -197,7 +218,8 @@ def main():
         print(f'   {t:32} pages {n_pages:4}  summary rows {len(add_summary.get(t, [])):4}  manifest rows {len(add_manifest.get(t, [])):5}'
               f"{'  (new root)' if not os.path.isdir(tdir(t)) else ''}")
     for topic, items in txt_plan.items():
-        print(f'   txt mc_{topic}: +{len(items)}')
+        print(f'   txt {os.path.relpath(txt_file(topic), TXT)}: +{len(items)}'
+              + ('' if os.path.exists(txt_file(topic)) else ' (new file)'))
     for x in problems[:20]:
         print('   PROBLEM', x)
     if problems:
@@ -214,7 +236,7 @@ def main():
         for kind in ('summary', 'images_manifest'):
             touched_csv.add(os.path.join(T, f'{tname(t)}_{kind}.csv'))
     for p in sorted(touched_csv) + [txt_file(t) for t in txt_plan] + \
-            [txt_file(t)[:-4] + '.manifest.csv' for t in txt_plan] + [os.path.join(TOP, 'routing_report.csv')]:
+            [txt_file(t)[:-4] + '.manifest.csv' for t in txt_plan] + [os.path.join(TXT, 'routing_report.csv')]:
         if os.path.exists(p):
             dst = os.path.join(backup, os.path.relpath(p, DD))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -249,20 +271,29 @@ def main():
     for topic, items in txt_plan.items():
         tf = txt_file(topic)
         mf = tf[:-4] + '.manifest.csv'
-        old = open(tf, encoding='utf-8').read().rstrip('\n') if os.path.exists(tf) else ''
+        series = is_series(topic)
+        old = open(tf, encoding='utf-8-sig').read().rstrip('\n') if os.path.exists(tf) else ''
+        if not os.path.exists(mf):
+            assert not old, ('txt without manifest', tf)
+            with open(mf, 'w', encoding='utf-8-sig', newline='') as fh:
+                csv.writer(fh, lineterminator='\n').writerow(SERIES_HEADER if series else LOC_HEADER)
         mrows, mdump = load_csv(mf)
+        assert mrows[0] == (SERIES_HEADER if series else LOC_HEADER), ('unexpected manifest header', mf, mrows[0])
         no = int(mrows[-1][0]) if len(mrows) > 1 else 0
         for root, fname, text, basis, top in items:
             start = old.count('\n') + 3 if old else 1
             old = (old + '\n\n' + text) if old else text
             end = start + text.count('\n')
             no += 1
-            mrows.append([str(no), f'{root}／{fname}', str(start), str(end), str(len(text))])
+            if series:
+                mrows.append([str(no), re.sub(r'\.txt$', '', fname), f'{root}／{fname}', '', '', str(start), str(end), str(len(text))])
+            else:
+                mrows.append([str(no), fname, str(start), str(end), str(len(text))])
         open(tf, 'w', encoding='utf-8', newline='\n').write(old + '\n')
         open(mf, 'wb').write(mdump(mrows))
-    rr = os.path.join(TOP, 'routing_report.csv')
+    rr = os.path.join(TXT, 'routing_report.csv')
     rrows, rdump = load_csv(rr)
-    no = int(rrows[-1][0])
+    no = int(rrows[-1][0]) if len(rrows) > 1 else 0
     for topic, items in txt_plan.items():
         for root, fname, text, basis, top in items:
             no += 1
