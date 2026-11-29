@@ -1,0 +1,17 @@
+
+# Convert PNG/BMP → JPEG at quality 70, deleting the originals
+./convert_png_bmp.sh "<folder>"
+
+./convert_png_bmp.sh "/Users/hany/Downloads/ss" --dry-run
+./convert_png_bmp.sh "/Users/hany/Downloads/ss"
+
+# Different quality (e.g. 80 for screenshots with small text):
+./convert_png_bmp.sh "<folder>" --quality 80
+
+# From any directory, using the full script path (no cd needed):
+/Users/hany/Documents/cc.self/hy.cc.toolbox.files/format-converter/convert_png_bmp.sh "<folder>"
+
+# Shrink the JPEGs already in the folder, use the main script with --mode all:
+source vena/bin/activate
+python convert_to_jpeg.py "<folder>" --mode all --quality 70 --dry-run
+python convert_to_jpeg.py "<folder>" --mode all --quality 70
