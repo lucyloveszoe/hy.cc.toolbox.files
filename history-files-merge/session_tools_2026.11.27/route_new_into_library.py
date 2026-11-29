@@ -173,7 +173,7 @@ def main():
                     newo = os.path.relpath(txt_file(topic), tdir(tgt))
                 elif q.startswith(nfc(HT) + os.sep) and os.path.isfile(q):      # duplicate of a library page
                     tgt = os.path.relpath(q, HT).split(os.sep)
-                    tgt = '/'.join(tgt[:2])
+                    tgt = '/'.join(tgt[:2]) if tgt[0] in ('locations', 'topics', 'merges') else tgt[0]   # mcjt-total sits at depth 1
                     newo = os.path.relpath(q, tdir(tgt))
                 elif os.path.isfile(q) and q.startswith(nfc(DD) + os.sep):      # duplicate of a story/page elsewhere
                     newo = os.path.relpath(q, tdir(tgt))                             # in data.done: row -> UNROUTED
