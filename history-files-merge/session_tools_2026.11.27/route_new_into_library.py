@@ -3,7 +3,7 @@
     python3 route_new_into_library.py <assign.tsv> <src base> <backup dir> [--go]
 
 assign.tsv: root, output (relative to <src base>/<root>), kind (html | txt:<topic>), target_root (relative to
-<MC>/html, e.g. locations/港澳 or merges/FDZone_内地; for txt = the html root whose summary gets the row), basis, top_scores.
+<MC>/html, e.g. locations/港澳 or mcjt-total; for txt = the html root whose summary gets the row), basis, top_scores.
 MC = DD/mc_2026.11.19.
 
 html: copied to <target>/reports/<name> (clash, NFC/lower/no-space -> '<stem> (<root>).html'); images copied into
@@ -18,7 +18,7 @@ txt (library layout since 2026-11-28): a series topic (a file in MC/txt/series, 
 CSV rows (summary + images manifest of each source root) move to the target root's CSVs: 'page' / 'source_file'
   get the zip folder in front ('<root>/…'); 'output' is re-resolved and written relative to the target CSV; rows are
   padded to the target header (note column). A summary row goes with the page (or txt story) its output names;
-  unsupported rows (no output) go to $HFM_UNROUTED (default merges/FDZone_内地); a manifest row goes with the page whose '_files' folder it came
+  unsupported rows (no output) go to $HFM_UNROUTED (default mcjt-total, the unrouted mc root since 2026-11-27); a manifest row goes with the page whose '_files' folder it came
   from. Target CSVs and txt files are backed up first; target folders that do not exist yet are created with the
   source headers + 'note'. Nothing in the source roots is changed.
 """
@@ -57,7 +57,7 @@ def txt_file(topic):
     t = txt_topic(topic)
     return os.path.join(TXT, 'series' if is_series(t) else 'locations', t + '.txt')
 IMG_SRC = re.compile(r'(<img[^>]*?\ssrc=")([^"]+)(")', re.I)
-UNROUTED = os.environ.get('HFM_UNROUTED', 'merges/FDZone_内地')   # root for rows with no output (unsupported pages)
+UNROUTED = os.environ.get('HFM_UNROUTED', 'mcjt-total')   # root for rows with no output (unsupported pages)
 
 
 def key(s):
