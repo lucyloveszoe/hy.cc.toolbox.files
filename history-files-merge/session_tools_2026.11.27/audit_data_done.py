@@ -2,21 +2,25 @@
 
     python3 -I audit_data_done.py [DD]          prints a report; exit code 0 = no problems, 1 = problems found
 
-Changes nothing. Known by-design items are reported as INFO and not counted (hk9394's CSVs list only its newer pages;
-page texts shared by separate collections).
+Changes nothing. Known by-design items are reported as INFO and not counted (page texts shared by separate collections).
+Sets are found by name, not by date: <name> resolves to the newest folder <name>_YYYY.MM.DD in DD (the user renames sets
+with the date of the last change, e.g. mc_2026.11.19 -> mc_2026.12.08), so renames need no code change.
 
-html report sets  links (img src / a href) resolve, no remote images, well-formed (</html>, balanced <section>),
-                  image files are real images with the right extension, no orphan images, every page / image listed
-                  in the set's CSVs (where the set has CSVs), exact duplicate pages (visible text md5 + image SHA-256
-                  sequence) inside a set and across sets
-images-only       every image folder with a manifest (mc_2026.11.19/images-only + images_merged.manifest.csv, and any
+html report sets  mc library roots (html/{locations,topics}/<root>, html/mcjt-total: reports/ + images/ + root CSVs) and
+                  every other set's html/ folder (PROCESSING_LOGIC 8, no CSVs): links (img src; a href too in mc roots,
+                  only to image files elsewhere, since saved pages keep site-relative links) resolve, no remote images,
+                  well-formed (</html>, balanced <section>), image files are real images with the right extension, no
+                  orphan images, every page / image listed in the root's CSVs (mc), exact duplicate pages (visible text
+                  md5 + image SHA-256 sequence) inside a set and across sets
+images-only       every image folder with a manifest (<mc>/images-only + images_merged.manifest.csv if present, and any
                   <folder> + <folder>.manifest.csv with columns file, sha256): one row per file, SHA-256 matches,
                   unique names (NFC / lower case), no fake images, no html links it
 raw archive       旅行记录: links of its html pages resolve
-txt               UTF-8, manifest checks (no 1..N, first story at line 1, one blank line between stories, ranges, no
-                  blank edge lines, chars), noise (watermark, garbage runs, U+FFFD, private-use, control, zero-width,
-                  [image missing], html entities)
-global            CSV 'output' cells that do not resolve; empty folders
+txt               mc txt library + every .txt under <set>/txt: UTF-8, noise (watermark, garbage runs, U+FFFD, private-use, control,
+                  zero-width, [image missing], html entities); manifest checks (no 1..N, first story at line 1, one blank
+                  line between stories, ranges, no blank edge lines, chars) for the mc library and txt_merged.txt
+                  (loose single-story files need no manifest). Garbage runs also hit real ASCII lists: review by hand.
+global            CSV 'output' cells that do not resolve; empty folders (empty <set>/images and <set>/txt are layout)
 """
 import collections
 import csv
@@ -28,8 +32,27 @@ import sys
 import unicodedata
 
 DD = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/Downloads/data.done')
-MC = os.path.join(DD, 'mc_2026.11.19')
-IMG_EXT = ('.jpg', '.jpeg', '.png', '.gif', '.bmp')
+IMG_EXT = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp')
+PAGE_EXT = ('.html', '.htm')
+
+
+def find_set(name):
+    """Newest <name>_YYYY.MM.DD folder in DD (None if there is none)."""
+    pat = re.compile(re.escape(name) + r'_(\d{4}\.\d{2}\.\d{2})$')
+    hits = sorted((m.group(1), d) for d in (os.listdir(DD) if os.path.isdir(DD) else [])
+                  if (m := pat.match(d)) and os.path.isdir(os.path.join(DD, d)))
+    return os.path.join(DD, hits[-1][1]) if hits else None
+
+
+def all_sets():
+    """Every <name>_YYYY.MM.DD folder in DD (newest per name)."""
+    names = {re.sub(r'_\d{4}\.\d{2}\.\d{2}$', '', d) for d in (os.listdir(DD) if os.path.isdir(DD) else [])
+             if re.search(r'_\d{4}\.\d{2}\.\d{2}$', d) and os.path.isdir(os.path.join(DD, d))}
+    return sorted(filter(None, (find_set(n) for n in names)))
+
+
+MC = find_set('mc') or os.path.join(DD, 'mc')
+RAW = find_set('旅行记录')
 nfc = lambda p: unicodedata.normalize('NFC', os.path.normpath(p))
 _sha = {}
 
@@ -70,26 +93,12 @@ def sets():
     if os.path.isdir(R):
         S.append(('mc/mcjt-total', [os.path.join(R, 'reports')], [os.path.join(R, 'images')],
                   os.path.join(R, 'mcjt-total_summary.csv'), os.path.join(R, 'mcjt-total_images_manifest.csv')))
-    G = os.path.join(DD, 'gochina_2026.11.19', 'reports_merged')
-    S.append(('gochina', [os.path.join(G, 'gochina')], [os.path.join(G, 'gochina', 'images')],
-              os.path.join(G, 'gochina_summary.csv'), os.path.join(G, 'gochina_images_manifest.csv')))
-    G = os.path.join(DD, '141_2026.11.25', 'html')  # layout since 2026-11-28 (was reports_merged/)
-    if not os.path.isdir(G):
-        G = os.path.join(DD, '141_2026.11.25', 'reports_merged')
-    S.append(('141 (141 + 141-U)', [os.path.join(G, '141'), os.path.join(G, '141-U')],
-              [os.path.join(G, '141', 'images'), os.path.join(G, '141-U', 'images')],
-              os.path.join(G, '141_summary.csv'), os.path.join(G, '141_images_manifest.csv')))
-    F = os.path.join(DD, 'FDZone_2026.11.27')
-    S.append(('FDZone', [os.path.join(F, 'reports')], [os.path.join(F, 'images')],
-              os.path.join(F, 'FDZone_summary.csv'), os.path.join(F, 'FDZone_images_manifest.csv')))
-    H = os.path.join(DD, 'hk9394_2026.11.27')
-    S.append(('hk9394 (CSVs list the 54 newer pages only)', [H], [os.path.join(H, 'images')],
-              os.path.join(H, 'hk9394_summary.csv'), os.path.join(H, 'hk9394_images_manifest.csv')))
-    T = os.path.join(DD, '2010_01+04+07.Reports')
-    for s in sorted(os.listdir(T)) if os.path.isdir(T) else []:
-        if os.path.isdir(os.path.join(T, s)):
-            S.append((f'2010/{s}', [os.path.join(T, s)], [os.path.join(T, s, 'images')],
-                      os.path.join(T, f'{s}_summary.csv'), os.path.join(T, f'{s}_images_manifest.csv')))
+    # every other set in the <set>/{html,images,txt} layout (PROCESSING_LOGIC 8): pages anywhere under html/ (outside
+    # *_files/), pictures under html/, no CSVs
+    for d in all_sets():
+        if d == MC or d == RAW or not os.path.isdir(os.path.join(d, 'html')):
+            continue
+        S.append((os.path.basename(d), [os.path.join(d, 'html')], [os.path.join(d, 'html')], None, None))
     return S
 
 
@@ -100,9 +109,10 @@ def page_files(dirs, recursive=False):
             continue
         if recursive:
             for dd, _, fs in os.walk(d):
-                out += [os.path.join(dd, f) for f in fs if f.lower().endswith(('.html', '.htm'))]
+                if not re.search(r'_files(/|$)', dd):
+                    out += [os.path.join(dd, f) for f in fs if f.lower().endswith(PAGE_EXT)]
         else:
-            out += [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(('.html', '.htm'))]
+            out += [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(PAGE_EXT)]
     return out
 
 
@@ -110,18 +120,21 @@ def image_files(dirs):
     out = []
     for d in dirs:
         for dd, _, fs in os.walk(d):
-            out += [os.path.join(dd, f) for f in fs if f != '.DS_Store' and not f.endswith('.csv')]   # per-report manifest.csv
+            out += [os.path.join(dd, f) for f in fs if f != '.DS_Store' and not f.endswith('.csv')   # per-report manifest.csv
+                    and not f.lower().endswith(PAGE_EXT)]
     return out
 
 
 REF = re.compile(r'<(img|a)\b[^>]*?\s(src|href)="([^"]*)"', re.I)
 
 
-def scan_page(p):
+def scan_page(p, a_images_only=False):
     t = open(p, encoding='utf-8', errors='replace').read()
     links, broken, remote = [], 0, 0
     for tag, _, v in REF.findall(t):
         if not v or v.startswith('#'):
+            continue
+        if a_images_only and tag.lower() == 'a' and not html.unescape(v).split('#')[0].split('?')[0].lower().endswith(IMG_EXT):
             continue
         if re.match(r'^[a-z]+:', v, re.I):
             remote += tag.lower() == 'img'
@@ -144,12 +157,13 @@ def audit_html():
     sig_owner = collections.defaultdict(set)
     tot = collections.Counter()
     for name, pdirs, idirs, scsv, mcsv in sets():
-        pages = page_files(pdirs)
+        generic = scsv is None                          # finished set: html/ walked recursively, no CSVs
+        pages = page_files(pdirs, recursive=generic)
         imgs = [nfc(x) for x in image_files(idirs)]
         linked, br, rem, mal = set(), 0, 0, 0
         sigs = collections.Counter()
         for p in pages:
-            l, b, r, m, vis = scan_page(p)
+            l, b, r, m, vis = scan_page(p, a_images_only=generic)
             linked.update(l)
             br += b
             rem += r
@@ -164,8 +178,7 @@ def audit_html():
         so, mo = outs(scsv), outs(mcsv)
         nosum = len({nfc(p) for p in pages} - so) if so is not None else '-'
         noman = len(set(imgs) - mo) if mo is not None else '-'
-        if not name.startswith('hk9394'):              # hk9394: CSVs cover the newer pages only (by design)
-            tot['unlisted'] += (nosum if nosum != '-' else 0) + (noman if noman != '-' else 0)
+        tot['unlisted'] += (nosum if nosum != '-' else 0) + (noman if noman != '-' else 0)
         dup = sum(v - 1 for v in sigs.values() if v > 1)
         print(f'{name[:46]:46} {len(pages):6} {len(imgs):6} {br:6} {rem:6} {mal:5} {orphan:6} {fake:5} {nosum!s:>6} {noman!s:>6} {dup:5}')
         for k, v in (('pages', len(pages)), ('imgs', len(imgs)), ('broken', br), ('remote', rem), ('malformed', mal),
@@ -185,7 +198,7 @@ def audit_images_only():
             if f.lower().endswith(('.html', '.htm')):
                 linked.update(scan_page(os.path.join(dd, f))[0])
     mcf = 'images-only' if os.path.isdir(os.path.join(MC, 'images-only')) else 'images'  # renamed back 2026-11-28
-    pairs = [(f'mc_2026.11.19/{mcf}', os.path.join(MC, mcf), os.path.join(MC, 'images_merged.manifest.csv'))]
+    pairs = [(f'{os.path.basename(MC)}/{mcf}', os.path.join(MC, mcf), os.path.join(MC, 'images_merged.manifest.csv'))]
     for dd, ds, fs in os.walk(DD):
         for f in fs:
             if f.endswith('.manifest.csv') and f != 'images_merged.manifest.csv' and os.path.isdir(os.path.join(dd, f[:-13])):
@@ -219,8 +232,8 @@ def audit_images_only():
 
 def audit_raw_archive():
     print('=== raw archive 旅行记录')
-    T = os.path.join(DD, '旅行记录_2026.11.23')
-    if not os.path.isdir(T):
+    T = RAW
+    if not T or not os.path.isdir(T):
         return 0
     pages = broken = 0
     for dd, _, fs in os.walk(T):
@@ -240,11 +253,18 @@ TXT_NOISE = {'watermark': r'本帖来源\s*https?://www\.maichun\.org|买春堂�
              'html entity': r'&#\d+;|&#x[0-9a-f]+;|&nbsp;'}
 
 
+# Real text that the garbage rule flags, reviewed by hand on 2026-12-08 (mc 川渝 / 江浙 / 美国, Society 可以先約…):
+# not counted. Add a snippet here only after reading the line.
+REVIEWED_NOT_GARBAGE = ('" Finish ?? No !! "', 'A  +B   +C  +  D  +', 'A, B, C, D, E, F', 'S M . . .')
+
+
 def garbage_runs(t):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from clean_text_docs import RUN, jammerish
     n = 0
     for m in RUN.finditer(t):
+        if any(s in m.group(0) or m.group(0).strip() in s for s in REVIEWED_NOT_GARBAGE):
+            continue
         toks = m.group(0).split()
         punct = sum(bool(re.search(r'[^\w\s]', x)) for x in toks)
         if len(toks) >= 5 and sum(map(jammerish, toks)) >= 0.6 * len(toks) and punct >= 1 and len(set(toks)) > 2 \
@@ -286,13 +306,21 @@ def audit_txt():
         for f in sorted(os.listdir(T)) if os.path.isdir(T) else []:
             if f.endswith('.txt'):
                 pairs.append((f'mc {g}/{f}', os.path.join(T, f), os.path.join(T, f[:-4] + '.manifest.csv')))
-    for label, d in (('141', '141_2026.11.25'), ('FDZone', 'FDZone_2026.11.27'), ('hk9394', 'hk9394_2026.11.27'),
-                     ('gochina', 'gochina_2026.11.19')):
-        p = os.path.join(DD, d, 'txt_merged.txt')
-        if not os.path.exists(p):  # 141 since 2026-11-28: txt/txt_merged.txt
-            p = os.path.join(DD, d, 'txt', 'txt_merged.txt')
-        if os.path.exists(p):
-            pairs.append((f'{label}/txt_merged.txt', p, p[:-4] + '.manifest.csv'))
+    info = []
+    for d in all_sets():                              # other sets: every .txt under <set>/txt
+        if d == MC or d == RAW:
+            continue
+        T = os.path.join(d, 'txt')
+        for dd, _, fs in os.walk(T):
+            for f in sorted(fs):
+                if f.endswith('.txt'):
+                    p = os.path.join(dd, f)
+                    m = p[:-4] + '.manifest.csv'
+                    # checked against its manifest when there is one; the 2026-11-28 re-layout removed the CSVs of
+                    # 141/FDZone/gochina/hk9394 (user's rule: do not restore), so a missing one is INFO only
+                    if f == 'txt_merged.txt' and not os.path.exists(m):
+                        info.append(os.path.relpath(p, DD))
+                    pairs.append((os.path.relpath(p, DD), p, m if os.path.exists(m) else None))
     tot = collections.Counter()
     bad = []
     for label, p, m in pairs:
@@ -310,7 +338,9 @@ def audit_txt():
             noise['crlf'] = 1
         for k, v in noise.items():
             tot[k] += v
-        if os.path.exists(m):
+        if m is None:
+            pass
+        elif os.path.exists(m):
             rows, errs, outside, _ = check_manifest(p, m)
             tot['stories'] += len(rows)
             if errs or outside:
@@ -324,6 +354,8 @@ def audit_txt():
           f'{ {k: v for k, v in tot.items() if k not in ("stories",) and v} }')
     for x in bad[:30]:
         print('  ', x)
+    if info:
+        print(f'INFO txt_merged.txt without manifest (finished-set layout, by design): {len(info)} {info}')
     return len(bad)
 
 
@@ -343,7 +375,9 @@ def audit_global():
                 miss += sum(1 for r in rd if r['file'] and not os.path.exists(os.path.join(base, r['file'])))
             elif 'output' in rd.fieldnames:
                 miss += sum(1 for r in rd if r['output'] and not os.path.exists(os.path.join(dd, r['output'])))
-    empty = [os.path.relpath(dd, DD) for dd, ds, fs in os.walk(DD) if not ds and not [f for f in fs if f != '.DS_Store']]
+    layout = {os.path.join(d, x) for d in all_sets() for x in ('images', 'txt')}   # empty by design (PROCESSING_LOGIC 8.5)
+    empty = [os.path.relpath(dd, DD) for dd, ds, fs in os.walk(DD)
+             if not ds and not [f for f in fs if f != '.DS_Store'] and dd not in layout]
     print(f'CSV output cells that do not resolve: {miss} | empty folders: {len(empty)} {empty[:6]}')
     return miss + len(empty)
 
